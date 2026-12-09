@@ -2,7 +2,7 @@
 {
     public class ViewerViewModel
     {
-        public string ModelUrl { get; set; } = "/models/model.glb";
+        public System.Collections.Generic.List<string> ModelUrls { get; set; } = new();
         public int TotalGroups { get; set; }
         public int TotalDrawings { get; set; }
     }

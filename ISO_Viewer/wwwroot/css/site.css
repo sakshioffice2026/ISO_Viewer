@@ -187,6 +187,8 @@ select, input[type="file"], input[type="text"] {
 
 #dxfContainer {
     background: #000;
+    position: absolute !important;
+    inset: 0;
 }
 
 .overlay-msg {

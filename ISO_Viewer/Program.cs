@@ -36,6 +36,7 @@ if (!app.Environment.IsDevelopment())
 
 var contentTypes = new FileExtensionContentTypeProvider();
 contentTypes.Mappings[".glb"] = "model/gltf-binary";
+contentTypes.Mappings[".fbx"] = "application/octet-stream";
 contentTypes.Mappings[".dxf"] = "application/dxf";
 app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
 

@@ -23,9 +23,9 @@
     </div>
 
     <div class="admin-card">
-        <h2>2. Upload 3D model (model.glb)</h2>
+        <h2>2. Upload 3D models (.glb or .fbx)</h2>
         <form asp-controller="Admin" asp-action="UploadModel" method="post" enctype="multipart/form-data">
-            <input type="file" name="file" accept=".glb" required />
+            <input type="file" name="files" accept=".glb,.fbx" multiple required />
             <button type="submit">Upload model and sync groups</button>
         </form>
     </div>

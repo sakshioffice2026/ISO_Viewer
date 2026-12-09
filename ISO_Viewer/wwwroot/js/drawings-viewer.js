@@ -85,23 +85,46 @@ export function initDrawingViewer() {
 
     const btnFull = document.getElementById('btnDxfFull');
     const panel = container.closest('.dxf-panel');
+    const stage = container.parentElement;
+
+    function layoutStage(on) {
+        if (on) {
+            const barHeight = toolbar.hidden ? 0 : toolbar.offsetHeight;
+            stage.style.flex = '0 0 auto';
+            stage.style.width = panel.clientWidth + 'px';
+            stage.style.height = Math.max(panel.clientHeight - barHeight, 0) + 'px';
+        } else {
+            stage.style.flex = '';
+            stage.style.width = '';
+            stage.style.height = '';
+        }
+    }
+
+    function refit() {
+        if (viewer && container.clientWidth > 0 && container.clientHeight > 0) {
+            viewer.SetSize(container.clientWidth, container.clientHeight);
+            fitView();
+        }
+    }
 
     function setFullScreen(on) {
         panel.classList.toggle('full', on);
         btnFull.textContent = on ? 'Exit full screen' : 'Full screen';
+        layoutStage(on);
 
-        const refit = () => {
-            if (viewer && container.clientWidth > 0 && container.clientHeight > 0) {
-                viewer.SetSize(container.clientWidth, container.clientHeight);
-                fitView();
-            }
-        };
         requestAnimationFrame(() => requestAnimationFrame(refit));
         setTimeout(refit, 200);
     }
 
     btnFull.addEventListener('click', () => setFullScreen(!panel.classList.contains('full')));
+
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && panel.classList.contains('full')) setFullScreen(false);
+    });
+
+    window.addEventListener('resize', () => {
+        if (!panel.classList.contains('full')) return;
+        layoutStage(true);
+        refit();
     });
 }

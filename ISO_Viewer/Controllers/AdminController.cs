@@ -126,33 +126,52 @@ namespace ISO_Viewer.Controllers
         [HttpPost]
         [RequestSizeLimit(MaxUploadBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
-        public async Task<IActionResult> UploadModel(IFormFile? file)
+        public async Task<IActionResult> UploadModel(List<IFormFile>? files)
         {
-            if (file == null || file.Length == 0 || !file.FileName.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+            var valid = (files ?? new List<IFormFile>())
+                .Where(f => f.Length > 0 &&
+                    (f.FileName.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) ||
+                     f.FileName.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            if (valid.Count == 0)
             {
-                TempData["Error"] = "Select a .glb file.";
+                TempData["Error"] = "Select one or more .glb or .fbx files.";
                 return RedirectToAction(nameof(Index));
             }
 
-            try
-            {
-                var folder = Path.Combine(_environment.WebRootPath, "models");
-                Directory.CreateDirectory(folder);
-                var physicalPath = Path.Combine(folder, "model.glb");
+            var folder = Path.Combine(_environment.WebRootPath, "models");
+            Directory.CreateDirectory(folder);
 
-                using (var stream = System.IO.File.Create(physicalPath))
+            var saved = 0;
+            var added = 0;
+            var failed = new List<string>();
+
+            foreach (var file in valid)
+            {
+                try
                 {
-                    await file.CopyToAsync(stream);
-                }
+                    var physicalPath = Path.Combine(folder, Path.GetFileName(file.FileName));
 
-                var names = _modelReader.GetGroupNames(physicalPath);
-                var added = await _lookupService.SyncGroupsAsync(names);
-                TempData["Message"] = $"Model saved. {names.Count} line groups found, {added} new.";
+                    using (var stream = System.IO.File.Create(physicalPath))
+                    {
+                        await file.CopyToAsync(stream);
+                    }
+
+                    var names = _modelReader.GetGroupNames(physicalPath);
+                    added += await _lookupService.SyncGroupsAsync(names);
+                    saved++;
+                }
+                catch (Exception ex)
+                {
+                    failed.Add(file.FileName + " (" + ex.Message + ")");
+                }
             }
-            catch (Exception ex)
-            {
-                TempData["Error"] = "Model upload failed: " + ex.Message;
-            }
+
+            if (saved > 0)
+                TempData["Message"] = $"{saved} model(s) saved. {added} new line groups.";
+            if (failed.Count > 0)
+                TempData["Error"] = "Failed: " + string.Join(", ", failed);
 
             return RedirectToAction(nameof(Index));
         }

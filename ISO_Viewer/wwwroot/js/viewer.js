@@ -1,6 +1,8 @@
 ﻿import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { initDrawingViewer, openDrawing, showDxfMessage } from './drawings-viewer.js';
 
 const root = document.getElementById('viewerRoot');
@@ -16,7 +18,12 @@ const btnDim = document.getElementById('btnDim');
 const btnUpAxis = document.getElementById('btnUpAxis');
 const tabs = document.querySelectorAll('.tab');
 
-const modelUrl = root.dataset.modelUrl;
+let modelUrls = [];
+try {
+    modelUrls = JSON.parse(root.dataset.modelUrls || '[]');
+} catch {
+    modelUrls = [];
+}
 const totalDrawings = root.dataset.totalDrawings;
 
 const NO_SELECTION_MSG = 'Click a pipe in the 3D model, then choose a drawing from the list.';
@@ -100,46 +107,81 @@ new ResizeObserver(resize).observe(host);
 resize();
 
 // ---------- model loading ----------
-new GLTFLoader().load(
-    modelUrl,
-    (gltf) => {
-        modelRoot = gltf.scene;
-        scene.add(modelRoot);
+modelRoot = new THREE.Group();
+scene.add(modelRoot);
 
-        modelRoot.traverse((obj) => {
-            if (!obj.isMesh) return;
-            let top = obj;
-            while (top.parent && top.parent !== modelRoot) top = top.parent;
-            obj.userData.baseMaterial = obj.material;
-            obj.userData.groupName = top.userData.name || top.name || null;
-            meshes.push(obj);
-        });
+function loadModel(url, index, total) {
+    const isFbx = url.toLowerCase().split('?')[0].endsWith('.fbx');
+    const loader = isFbx ? new FBXLoader() : new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-        modelRoot.children.forEach((obj) => {
-            const name = obj.userData.name || obj.name;
-            if (!name) return;
-            if (!groups.has(name)) groups.set(name, []);
-            groups.get(name).push(obj);
-        });
+    return new Promise((resolve) => {
+        loader.load(
+            url,
+            (loaded) => {
+                const modelScene = isFbx ? loaded : loaded.scene;
+                modelRoot.add(modelScene);
 
-        applyUpAxis();
-        fitAll();
-        loadingMsg.hidden = true;
+                modelScene.traverse((obj) => {
+                    if (!obj.isMesh) return;
+                    let top = obj;
+                    while (top.parent && top.parent !== modelScene) top = top.parent;
+                    obj.userData.baseMaterial = obj.material;
+                    obj.userData.groupName = top.userData.name || top.userData.originalName || top.name || null;
+                    meshes.push(obj);
+                });
 
-        if (modelName) {
-            modelName.textContent = modelUrl.split('/').pop() + ' \u00b7 ' + groups.size + ' line groups \u00b7 ' + totalDrawings + ' drawings';
-        }
-        if (activeTab === 'groups') renderList();
-    },
-    (progress) => {
-        if (progress.total > 0) {
-            loadingMsg.textContent = 'Loading model... ' + Math.round((progress.loaded / progress.total) * 100) + '%';
-        }
-    },
-    () => {
-        loadingMsg.textContent = 'Could not load the 3D model.';
+                modelScene.children.forEach((obj) => {
+                    const name = obj.userData.name || obj.userData.originalName || obj.name;
+                    if (!name) return;
+                    if (!groups.has(name)) groups.set(name, []);
+                    groups.get(name).push(obj);
+                });
+
+                resolve(true);
+            },
+            (progress) => {
+                if (progress.total > 0) {
+                    loadingMsg.textContent = 'Loading model ' + (index + 1) + ' of ' + total + '... ' +
+                        Math.round((progress.loaded / progress.total) * 100) + '%';
+                }
+            },
+            (error) => {
+                console.error('Model load failed:', url, error);
+                resolve(false);
+            }
+        );
+    });
+}
+
+(async () => {
+    if (modelUrls.length === 0) {
+        loadingMsg.textContent = 'No 3D model uploaded yet.';
+        return;
     }
-);
+
+    let loadedCount = 0;
+    for (let i = 0; i < modelUrls.length; i++) {
+        loadingMsg.textContent = 'Loading model ' + (i + 1) + ' of ' + modelUrls.length + '...';
+        if (await loadModel(modelUrls[i], i, modelUrls.length)) loadedCount++;
+    }
+
+    if (loadedCount === 0) {
+        loadingMsg.textContent = 'Could not load the 3D model.';
+        return;
+    }
+
+    applyUpAxis();
+    fitAll();
+    loadingMsg.hidden = true;
+
+    if (modelName) {
+        const label = loadedCount === 1
+            ? decodeURIComponent(modelUrls[0].split('/').pop())
+            : loadedCount + ' models';
+        modelName.textContent = label + ' \u00b7 ' + groups.size + ' line groups \u00b7 ' + totalDrawings + ' drawings';
+    }
+    if (activeTab === 'groups') renderList();
+})();
 
 // ---------- camera helpers ----------
 function fitToBox(box) {
@@ -179,20 +221,6 @@ function zoomToSelection() {
     fitToBox(box);
 }
 
-function viewFrom(x, y, z) {
-    if (!modelRoot) return;
-    modelRoot.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    if (selectedName && groups.has(selectedName)) {
-        groups.get(selectedName).forEach((obj) => box.expandByObject(obj));
-    } else {
-        box.setFromObject(modelRoot);
-    }
-    if (box.isEmpty()) return;
-    controls.target.copy(box.getCenter(new THREE.Vector3()));
-    camera.position.copy(controls.target).add(new THREE.Vector3(x, y, z));
-    fitToBox(box);
-}
 function applyUpAxis() {
     btnUpAxis.textContent = 'Up axis: ' + upAxis;
     if (!modelRoot) return;
@@ -524,10 +552,7 @@ tabs.forEach((tab) => {
 // ---------- toolbar ----------
 btnFitAll.addEventListener('click', fitAll);
 btnZoomSel.addEventListener('click', zoomToSelection);
-document.getElementById('btnTop').addEventListener('click', () => viewFrom(0, 1, 0.0001));
-document.getElementById('btnFront').addEventListener('click', () => viewFrom(0, 0, 1));
-document.getElementById('btnSide').addEventListener('click', () => viewFrom(1, 0, 0));
-document.getElementById('btnIso').addEventListener('click', () => viewFrom(1, 0.8, 1));
+
 btnDim.addEventListener('click', () => {
     dimOthers = !dimOthers;
     btnDim.classList.toggle('active', dimOthers);
