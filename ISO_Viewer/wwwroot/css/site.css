@@ -362,6 +362,12 @@ select, input[type="file"], input[type="text"] {
     flex-direction: column;
 }
 
+    .dxf-panel.full {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background: var(--panel);
+    }
 .dxf-bar {
     display: flex;
     flex-wrap: wrap;

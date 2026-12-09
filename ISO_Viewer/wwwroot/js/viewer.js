@@ -1,7 +1,7 @@
 ﻿import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { initDrawingViewer, openDrawing, showDxfMessage } from './drawing-viewer.js';
+import { initDrawingViewer, openDrawing, showDxfMessage } from './drawings-viewer.js';
 
 const root = document.getElementById('viewerRoot');
 const host = document.getElementById('viewer3d');
@@ -179,6 +179,20 @@ function zoomToSelection() {
     fitToBox(box);
 }
 
+function viewFrom(x, y, z) {
+    if (!modelRoot) return;
+    modelRoot.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    if (selectedName && groups.has(selectedName)) {
+        groups.get(selectedName).forEach((obj) => box.expandByObject(obj));
+    } else {
+        box.setFromObject(modelRoot);
+    }
+    if (box.isEmpty()) return;
+    controls.target.copy(box.getCenter(new THREE.Vector3()));
+    camera.position.copy(controls.target).add(new THREE.Vector3(x, y, z));
+    fitToBox(box);
+}
 function applyUpAxis() {
     btnUpAxis.textContent = 'Up axis: ' + upAxis;
     if (!modelRoot) return;
@@ -510,7 +524,10 @@ tabs.forEach((tab) => {
 // ---------- toolbar ----------
 btnFitAll.addEventListener('click', fitAll);
 btnZoomSel.addEventListener('click', zoomToSelection);
-
+document.getElementById('btnTop').addEventListener('click', () => viewFrom(0, 1, 0.0001));
+document.getElementById('btnFront').addEventListener('click', () => viewFrom(0, 0, 1));
+document.getElementById('btnSide').addEventListener('click', () => viewFrom(1, 0, 0));
+document.getElementById('btnIso').addEventListener('click', () => viewFrom(1, 0.8, 1));
 btnDim.addEventListener('click', () => {
     dimOthers = !dimOthers;
     btnDim.classList.toggle('active', dimOthers);

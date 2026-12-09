@@ -1,4 +1,5 @@
 ﻿using ISO_Viewer.Business.Contracts;
+using ISO_Viewer.Business.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ISO_Viewer.Controllers
@@ -8,10 +9,12 @@ namespace ISO_Viewer.Controllers
     public class LookupController : ControllerBase
     {
         private readonly ILookupService _lookupService;
+        private readonly IDrawingService _drawingService;
 
-        public LookupController(ILookupService lookupService)
+        public LookupController(ILookupService lookupService, IDrawingService drawingService)
         {
             _lookupService = lookupService;
+            _drawingService = drawingService;
         }
 
         // GET api/lookup/groups
@@ -34,6 +37,14 @@ namespace ISO_Viewer.Controllers
                 return NotFound();
 
             return Ok(group);
+        }
+
+        // GET api/lookup/drawings
+        [HttpGet("drawings")]
+        public async Task<IActionResult> GetDrawings()
+        {
+            var drawings = await _drawingService.GetAllAsync();
+            return Ok(drawings);
         }
     }
 }
