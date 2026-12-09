@@ -3,62 +3,64 @@
     ViewData["Title"] = "Viewer";
 }
 
-<div class="viewer-layout" id="viewerRoot" data-model-url="@Model.ModelUrl">
+<div class="viewer-layout" id="viewerRoot"
+     data-model-url="@Model.ModelUrl"
+     data-total-groups="@Model.TotalGroups"
+     data-total-drawings="@Model.TotalDrawings">
 
     <section class="pane pane-3d">
-        <div class="toolbar">
-            <button type="button" id="btnFitAll">Fit all</button>
-            <button type="button" id="btnZoomSel">Zoom to selection</button>
-            <button type="button" id="btnDim">Dim others</button>
-            <label class="toolbar-field">
-                Up axis
-                <select id="selUpAxis">
-                    <option value="Y" selected>Y</option>
-                    <option value="Z">Z</option>
-                </select>
-            </label>
-            <span class="stats">@Model.TotalGroups groups &middot; @Model.TotalDrawings drawings</span>
-        </div>
-
         <div class="stage">
             <div id="viewer3d" class="canvas-host"></div>
+
+            <div class="hud">
+                <button type="button" id="btnFitAll">Fit all</button>
+                <button type="button" id="btnZoomSel">Zoom to selection</button>
+                <button type="button" id="btnDim">Dim others</button>
+                <button type="button" id="btnUpAxis" title="If the model looks lying on its side, switch the up axis">Up axis: Y</button>
+            </div>
+
             <div id="loadingMsg" class="overlay-msg">Loading model...</div>
             <div id="tooltip" class="tooltip" hidden></div>
+            <div id="statusMsg" class="status">Click a pipe</div>
         </div>
     </section>
 
-    <section class="pane pane-dxf">
-        <div class="toolbar">
-            <span id="selectedGroup" class="selected-group">No pipe selected</span>
+    <aside class="pane pane-right">
+        <div class="tabs">
+            <div class="tab on" data-tab="sel">Selected line</div>
+            <div class="tab" data-tab="groups">All line groups</div>
+            <div class="tab" data-tab="all">All drawings</div>
         </div>
 
-        <div id="drawingList" class="drawing-list" hidden></div>
+        <div id="listWrap" class="list-wrap"></div>
 
-        <div class="toolbar" id="dxfToolbar" hidden>
-            <span id="dxfTitle" class="dxf-title"></span>
-            <button type="button" id="btnDxfZoomIn">Zoom in</button>
-            <button type="button" id="btnDxfZoomOut">Zoom out</button>
-            <button type="button" id="btnDxfFit">Fit</button>
-            <a id="lnkDxfDownload" class="button-link" href="#" download>Download DXF</a>
-        </div>
+        <div class="dxf-panel">
+            <div class="dxf-bar" id="dxfToolbar" hidden>
+                <span id="dxfTitle" class="dxf-title"></span>
+                <button type="button" id="btnDxfZoomIn">Zoom in</button>
+                <button type="button" id="btnDxfZoomOut">Zoom out</button>
+                <button type="button" id="btnDxfFit">Fit</button>
+                <a id="lnkDxfDownload" class="button-link" href="#" download>Download DXF</a>
+            </div>
 
-        <div class="stage">
-            <div id="dxfContainer" class="canvas-host"></div>
-            <div id="dxfMessage" class="overlay-msg">Click a pipe in the 3D model.</div>
+            <div class="stage">
+                <div id="dxfContainer" class="canvas-host"></div>
+                <div id="dxfMessage" class="overlay-msg">Click a pipe in the 3D model,<br />then choose a drawing from the list.</div>
+            </div>
         </div>
-    </section>
+    </aside>
 
 </div>
 
 @section Scripts {
     <script type="importmap">
-    {
-        "imports": {
-            "three": "/lib/three/three.module.js",
-            "three/addons/": "/lib/three/addons/",
-            "dxf-viewer": "/lib/dxf-viewer/dxf-viewer.js"
+        {
+            "imports": {
+                "three": "/lib/three/three.module.js",
+                "three/addons/": "/lib/three/addons/",
+                "dxf-viewer": "/lib/dxf-viewer/dxf-viewer.js"
+            }
         }
-    }
     </script>
     <script type="module" src="~/js/viewer.js" asp-append-version="true"></script>
 }

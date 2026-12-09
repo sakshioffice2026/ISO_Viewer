@@ -5,14 +5,18 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - Plant Isometric Viewer</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/js/site.js" asp-append-version="true"></script>
 </head>
 <body>
     <header class="app-header">
         <div class="app-title">Plant Isometric Viewer</div>
+        <span class="sub" id="modelName"></span>
+        <span class="spacer"></span>
         <nav class="app-nav">
             <a asp-controller="Viewer" asp-action="Index">Viewer</a>
             <a asp-controller="Admin" asp-action="Index">Admin</a>
         </nav>
+        <button type="button" id="btnTheme" title="Light / dark">Theme</button>
     </header>
 
     <main class="app-main">

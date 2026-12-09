@@ -7,18 +7,28 @@ const root = document.getElementById('viewerRoot');
 const host = document.getElementById('viewer3d');
 const loadingMsg = document.getElementById('loadingMsg');
 const tooltip = document.getElementById('tooltip');
-const selectedLabel = document.getElementById('selectedGroup');
-const drawingList = document.getElementById('drawingList');
+const statusMsg = document.getElementById('statusMsg');
+const listWrap = document.getElementById('listWrap');
+const modelName = document.getElementById('modelName');
 const btnFitAll = document.getElementById('btnFitAll');
 const btnZoomSel = document.getElementById('btnZoomSel');
 const btnDim = document.getElementById('btnDim');
-const selUpAxis = document.getElementById('selUpAxis');
+const btnUpAxis = document.getElementById('btnUpAxis');
+const tabs = document.querySelectorAll('.tab');
 
 const modelUrl = root.dataset.modelUrl;
+const totalDrawings = root.dataset.totalDrawings;
+
+const NO_SELECTION_MSG = 'Click a pipe in the 3D model, then choose a drawing from the list.';
+const NOT_LINKED_MSG = 'Not linked: no drawing is linked to this line group.';
 
 // ---------- three.js setup ----------
+function canvasColor() {
+    return getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() || '#2b3038';
+}
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xdfe5ec);
+scene.background = new THREE.Color(canvasColor());
 
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100000);
 camera.position.set(1, 1, 1);
@@ -56,6 +66,7 @@ const meshes = [];
 const groups = new Map(); // group name -> top-level objects
 let selectedName = null;
 let dimOthers = false;
+let upAxis = 'Y';
 
 // ---------- render on demand ----------
 let renderPending = false;
@@ -69,6 +80,11 @@ function requestRender() {
 }
 
 controls.addEventListener('change', requestRender);
+
+document.addEventListener('themechange', () => {
+    scene.background = new THREE.Color(canvasColor());
+    requestRender();
+});
 
 function resize() {
     const width = host.clientWidth;
@@ -109,6 +125,11 @@ new GLTFLoader().load(
         applyUpAxis();
         fitAll();
         loadingMsg.hidden = true;
+
+        if (modelName) {
+            modelName.textContent = modelUrl.split('/').pop() + ' \u00b7 ' + groups.size + ' line groups \u00b7 ' + totalDrawings + ' drawings';
+        }
+        if (activeTab === 'groups') renderList();
     },
     (progress) => {
         if (progress.total > 0) {
@@ -159,8 +180,9 @@ function zoomToSelection() {
 }
 
 function applyUpAxis() {
+    btnUpAxis.textContent = 'Up axis: ' + upAxis;
     if (!modelRoot) return;
-    modelRoot.rotation.x = selUpAxis.value === 'Z' ? -Math.PI / 2 : 0;
+    modelRoot.rotation.x = upAxis === 'Z' ? -Math.PI / 2 : 0;
     modelRoot.updateMatrixWorld(true);
 }
 
@@ -245,38 +267,173 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     const name = mesh ? mesh.userData.groupName : null;
 
     if (name) {
-        selectGroup(name);
+        selectGroup(name, false);
     } else {
         clearSelection();
     }
 });
 
-// ---------- selection and lookup ----------
+// ---------- right pane state ----------
+let activeTab = 'sel';
+let currentGroup = null;      // LineGroupDto of the selected pipe
+let currentDwg = null;        // dwg number of the drawing being shown
+let allDrawings = null;       // null = not loaded yet
+let allDrawingsLoading = false;
+let groupFilter = '';
+const groupCounts = new Map(); // group name -> drawing count
 let lookupToken = 0;
 
-function selectGroup(name) {
-    if (name === selectedName) return;
+function setStatus(text) {
+    statusMsg.textContent = text;
+}
+
+function esc(value) {
+    return String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+}
+
+// ---------- right pane rendering ----------
+function drawingMeta(d) {
+    const parts = [];
+    if (d.media) parts.push('Media: ' + d.media);
+    if (d.unit || d.flange) parts.push('Unit ' + (d.unit || '?') + ' / flange ' + (d.flange || '?'));
+    if (d.endLine) parts.push('to ' + (d.endFlange ? d.endFlange + ' ' : '') + d.endLine);
+    if (d.nd) parts.push('ND ' + d.nd);
+    return parts.join('  \u00b7  ');
+}
+
+function drawingRow(d) {
+    const meta = drawingMeta(d);
+    return '<div class="row' + (d.dwgNumber === currentDwg ? ' on' : '') + '" data-dwg="' + esc(d.dwgNumber) + '">' +
+        '<div class="t">' + esc(d.title || d.dwgNumber) + '</div>' +
+        '<span class="badge ' + (d.hasDxf ? 'ok' : 'no') + '">' + (d.hasDxf ? 'DXF' : 'no DXF') + '</span>' +
+        '<div class="m">' + esc(d.dwgNumber) + (meta ? '  \u00b7  ' + esc(meta) : '') + '</div>' +
+        '</div>';
+}
+
+function renderList() {
+    tabs.forEach((t) => t.classList.toggle('on', t.dataset.tab === activeTab));
+
+    if (activeTab === 'sel') renderSelected();
+    else if (activeTab === 'groups') renderGroups();
+    else renderAllDrawings();
+}
+
+function renderSelected() {
+    if (!selectedName) {
+        listWrap.innerHTML = '<div class="empty">No pipe selected yet. Click a pipe in the 3D view.</div>';
+        return;
+    }
+
+    let body;
+    if (!currentGroup) {
+        body = '<div class="empty">Loading drawings...</div>';
+    } else if (currentGroup.drawings.length === 0) {
+        body = '<div class="empty">No isometric drawing is linked to this line group.<br>Add one under Admin &gt; Overrides.</div>';
+    } else {
+        body = currentGroup.drawings.map(drawingRow).join('');
+    }
+
+    listWrap.innerHTML =
+        '<div class="sel"><div class="k">Line group</div><div class="v">' + esc(selectedName) + '</div></div>' + body;
+}
+
+function renderGroups() {
+    listWrap.innerHTML =
+        '<div class="search"><input type="text" id="groupSearch" placeholder="Search line groups..." value="' + esc(groupFilter) + '"></div>' +
+        '<div id="groupList"></div>';
+
+    document.getElementById('groupSearch').addEventListener('input', (e) => {
+        groupFilter = e.target.value;
+        fillGroupList();
+    });
+    fillGroupList();
+}
+
+function fillGroupList() {
+    const filter = groupFilter.toLowerCase();
+    const names = [...groups.keys()]
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+        .filter((n) => n.toLowerCase().includes(filter));
+
+    document.getElementById('groupList').innerHTML = names.length
+        ? names.map((n) => {
+            const count = groupCounts.get(n) || 0;
+            return '<div class="row' + (n === selectedName ? ' on' : '') + '" data-group="' + esc(n) + '">' +
+                '<div class="t">' + esc(n) + '</div>' +
+                '<span class="badge ' + (count ? 'ok' : 'no') + '">' + count + ' drawing' + (count === 1 ? '' : 's') + '</span>' +
+                '</div>';
+        }).join('')
+        : '<div class="empty">Nothing found.</div>';
+}
+
+function renderAllDrawings() {
+    if (allDrawings === null) {
+        listWrap.innerHTML = '<div class="empty">Loading drawings...</div>';
+        loadAllDrawings();
+        return;
+    }
+
+    listWrap.innerHTML = allDrawings.length
+        ? allDrawings.map(drawingRow).join('')
+        : '<div class="empty">No drawings found. Upload DXF files under Admin.</div>';
+}
+
+// ---------- data loading ----------
+async function loadGroupCounts() {
+    try {
+        const response = await fetch('/api/lookup/groups');
+        if (response.ok) {
+            (await response.json()).forEach((g) => groupCounts.set(g.groupName, g.drawingCount));
+        }
+    } catch { /* counts stay empty */ }
+
+    if (activeTab === 'groups') renderList();
+}
+
+async function loadAllDrawings() {
+    if (allDrawingsLoading) return;
+    allDrawingsLoading = true;
+
+    try {
+        const response = await fetch('/api/lookup/drawings');
+        allDrawings = response.ok ? await response.json() : [];
+    } catch {
+        allDrawings = [];
+    }
+
+    allDrawingsLoading = false;
+    if (activeTab === 'all') renderList();
+}
+
+// ---------- selection and lookup ----------
+function selectGroup(name, zoom) {
     selectedName = name;
-    selectedLabel.textContent = name;
+    activeTab = 'sel';
+    currentGroup = null;
+    currentDwg = null;
+
     applyStyles();
+    setStatus('Selected: ' + name);
+    renderList();
+    if (zoom) zoomToSelection();
     loadGroup(name);
 }
 
 function clearSelection() {
     if (!selectedName) return;
     selectedName = null;
+    currentGroup = null;
+    currentDwg = null;
     lookupToken++;
-    selectedLabel.textContent = 'No pipe selected';
-    drawingList.hidden = true;
-    drawingList.innerHTML = '';
-    showDxfMessage('Click a pipe in the 3D model.');
+
     applyStyles();
+    setStatus('Click a pipe');
+    showDxfMessage(NO_SELECTION_MSG);
+    if (activeTab !== 'groups') renderList();
 }
 
 async function loadGroup(name) {
     const token = ++lookupToken;
-    drawingList.hidden = true;
-    drawingList.innerHTML = '';
     showDxfMessage('Loading drawings...');
 
     try {
@@ -284,14 +441,19 @@ async function loadGroup(name) {
         if (token !== lookupToken) return;
 
         if (response.status === 404) {
-            showDxfMessage('Not linked: no drawing is linked to this line group.');
-            return;
+            currentGroup = { drawings: [] };
+        } else if (response.ok) {
+            currentGroup = await response.json();
+            if (token !== lookupToken) return;
+            currentGroup.drawings = currentGroup.drawings || [];
+        } else {
+            throw new Error('Lookup failed');
         }
-        if (!response.ok) throw new Error('Lookup failed');
 
-        const group = await response.json();
-        if (token !== lookupToken) return;
-        showDrawings(group);
+        const count = currentGroup.drawings.length;
+        setStatus('Selected: ' + name + ' \u2013 ' + count + ' drawing' + (count === 1 ? '' : 's'));
+        if (activeTab === 'sel') renderList();
+        showDrawings(currentGroup);
     } catch {
         if (token === lookupToken) {
             showDxfMessage('Could not load drawings for this line group.');
@@ -300,23 +462,21 @@ async function loadGroup(name) {
 }
 
 function showDrawings(group) {
-    const drawings = group.drawings || [];
+    const drawings = group.drawings;
 
     if (drawings.length === 0) {
-        showDxfMessage('Not linked: no drawing is linked to this line group.');
-        return;
-    }
-
-    if (drawings.length === 1) {
+        showDxfMessage(NOT_LINKED_MSG);
+    } else if (drawings.length === 1) {
         openOrExplain(drawings[0]);
-        return;
+    } else {
+        showDxfMessage('Several drawings belong to this line group. Choose one from the list.');
     }
-
-    renderDrawingList(drawings);
-    showDxfMessage('Select a drawing from the list.');
 }
 
 function openOrExplain(drawing) {
+    currentDwg = drawing.dwgNumber;
+    if (activeTab !== 'groups') renderList();
+
     if (drawing.hasDxf) {
         openDrawing(drawing);
     } else {
@@ -324,27 +484,28 @@ function openOrExplain(drawing) {
     }
 }
 
-function renderDrawingList(drawings) {
-    drawingList.innerHTML = '';
+// ---------- list and tab events ----------
+listWrap.addEventListener('click', (e) => {
+    const groupRow = e.target.closest('[data-group]');
+    if (groupRow) {
+        selectGroup(groupRow.dataset.group, true);
+        return;
+    }
 
-    drawings.forEach((drawing) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'drawing-item' + (drawing.hasDxf ? '' : ' no-dxf');
-        button.textContent = drawing.dwgNumber + (drawing.title ? ' - ' + drawing.title : '');
-        if (!drawing.hasDxf) button.title = 'DXF not uploaded';
+    const dwgRow = e.target.closest('[data-dwg]');
+    if (!dwgRow) return;
 
-        button.addEventListener('click', () => {
-            drawingList.querySelectorAll('.drawing-item').forEach((b) => b.classList.remove('active'));
-            button.classList.add('active');
-            openOrExplain(drawing);
-        });
+    const source = activeTab === 'all' ? (allDrawings || []) : (currentGroup ? currentGroup.drawings : []);
+    const drawing = source.find((d) => d.dwgNumber === dwgRow.dataset.dwg);
+    if (drawing) openOrExplain(drawing);
+});
 
-        drawingList.appendChild(button);
+tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+        activeTab = tab.dataset.tab;
+        renderList();
     });
-
-    drawingList.hidden = false;
-}
+});
 
 // ---------- toolbar ----------
 btnFitAll.addEventListener('click', fitAll);
@@ -356,9 +517,13 @@ btnDim.addEventListener('click', () => {
     applyStyles();
 });
 
-selUpAxis.addEventListener('change', () => {
+btnUpAxis.addEventListener('click', () => {
+    upAxis = upAxis === 'Y' ? 'Z' : 'Y';
     applyUpAxis();
     fitAll();
 });
 
+// ---------- start ----------
 initDrawingViewer();
+renderList();
+loadGroupCounts();

@@ -1,4 +1,23 @@
-﻿// Please see documentation at https://learn.microsoft.com/aspnet/core/client-side/bundling-and-minification
-// for details on configuring this project to bundle and minify static web assets.
+﻿(function () {
+    var key = 'theme';
 
-// Write your JavaScript code.
+    try {
+        var saved = localStorage.getItem(key);
+        if (saved) document.documentElement.dataset.theme = saved;
+    } catch (e) { }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        var button = document.getElementById('btnTheme');
+        if (!button) return;
+
+        button.addEventListener('click', function () {
+            var isDark = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() === '#14171c';
+            var next = isDark ? 'light' : 'dark';
+
+            document.documentElement.dataset.theme = next;
+            try { localStorage.setItem(key, next); } catch (e) { }
+
+            document.dispatchEvent(new Event('themechange'));
+        });
+    });
+})();
