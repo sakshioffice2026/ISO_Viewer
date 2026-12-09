@@ -1,0 +1,79 @@
+﻿@model List<GroupOverride>
+@{
+    ViewData["Title"] = "Overrides";
+    var groups = (List<LineGroupDto>)ViewBag.Groups;
+    var drawings = (List<DrawingDto>)ViewBag.Drawings;
+}
+
+<div class="admin-page">
+    <h1>Manual overrides</h1>
+
+    @if (TempData["Message"] != null)
+    {
+        <div class="alert alert-success">@TempData["Message"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-error">@TempData["Error"]</div>
+    }
+
+    <div class="admin-card">
+        <h2>Add override</h2>
+        <form asp-controller="Admin" asp-action="AddOverride" method="post">
+            <select name="groupName" required>
+                <option value="">Select line group</option>
+                @foreach (var g in groups)
+                {
+                    <option value="@g.GroupName">@g.GroupName</option>
+                }
+            </select>
+            <select name="dwgNumber" required>
+                <option value="">Select drawing</option>
+                @foreach (var d in drawings)
+                {
+                    <option value="@d.DwgNumber">@d.DwgNumber@(string.IsNullOrEmpty(d.Title) ? "" : " - " + d.Title)</option>
+                }
+            </select>
+            <button type="submit">Add</button>
+        </form>
+    </div>
+
+    <div class="admin-card">
+        <h2>Current overrides</h2>
+        @if (Model.Count == 0)
+        {
+            <p>No overrides.</p>
+        }
+        else
+        {
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Line group</th>
+                        <th>Drawing</th>
+                        <th>Created</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td>@item.GroupName</td>
+                            <td>@item.DwgNumber</td>
+                            <td>@item.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>
+                                <form asp-controller="Admin" asp-action="DeleteOverride" method="post">
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button type="submit">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </div>
+
+    <a class="button-link" asp-controller="Admin" asp-action="Index">Back to Admin</a>
+</div>

@@ -1,16 +1,43 @@
+using ISO_Viewer.Business.Contracts;
+using ISO_Viewer.Business.Services;
+using ISO_Viewer.Database.Context;
+using ISO_Viewer.Repository.Contracts;
+using ISO_Viewer.Repository.Repositories;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
 builder.Services.AddControllersWithViews();
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")!;
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
+
+// Repositories
+builder.Services.AddScoped<ILineGroupRepository, LineGroupRepository>();
+builder.Services.AddScoped<IDrawingRepository, DrawingRepository>();
+builder.Services.AddScoped<IPipeLineSpecRepository, PipeLineSpecRepository>();
+builder.Services.AddScoped<IGroupOverrideRepository, GroupOverrideRepository>();
+builder.Services.AddScoped<ILineGroupDrawingRepository, LineGroupDrawingRepository>();
+
+// Services
+builder.Services.AddScoped<ILookupService, LookupService>();
+builder.Services.AddScoped<IDrawingService, DrawingService>();
+builder.Services.AddScoped<IExcelReader, ExcelImportService>();
+builder.Services.AddScoped<IModelReader, GlbModelReader>();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
 }
-app.UseStaticFiles();
+
+var contentTypes = new FileExtensionContentTypeProvider();
+contentTypes.Mappings[".glb"] = "model/gltf-binary";
+contentTypes.Mappings[".dxf"] = "application/dxf";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
 
 app.UseRouting();
 
@@ -18,6 +45,6 @@ app.UseAuthorization();
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Home}/{action=Index}/{id?}");
+    pattern: "{controller=Viewer}/{action=Index}/{id?}");
 
 app.Run();

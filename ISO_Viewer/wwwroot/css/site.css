@@ -1,22 +1,243 @@
-html {
-  font-size: 14px;
+* {
+    box-sizing: border-box;
 }
 
-@media (min-width: 768px) {
-  html {
-    font-size: 16px;
-  }
+[hidden] {
+    display: none !important;
 }
 
-.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
-  box-shadow: 0 0 0 0.1rem white, 0 0 0 0.25rem #258cfb;
-}
-
-html {
-  position: relative;
-  min-height: 100%;
+html, body {
+    height: 100%;
+    margin: 0;
 }
 
 body {
-  margin-bottom: 60px;
+    display: flex;
+    flex-direction: column;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 14px;
+    color: #1f2933;
+    background: #eef1f4;
 }
+
+/* Header */
+.app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    height: 44px;
+    background: #1f3a5f;
+    color: #fff;
+    flex: 0 0 auto;
+}
+
+.app-title {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.app-nav a {
+    color: #d6e2f0;
+    text-decoration: none;
+    margin-left: 16px;
+}
+
+    .app-nav a:hover {
+        color: #fff;
+    }
+
+.app-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+}
+
+/* Buttons and fields */
+button, .button-link {
+    display: inline-block;
+    padding: 5px 12px;
+    font: inherit;
+    color: #1f2933;
+    background: #fff;
+    border: 1px solid #b8c2cc;
+    border-radius: 4px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+    button:hover, .button-link:hover {
+        background: #e4ebf2;
+    }
+
+    button.active {
+        background: #1f3a5f;
+        color: #fff;
+        border-color: #1f3a5f;
+    }
+
+select, input[type="file"] {
+    font: inherit;
+    padding: 4px;
+}
+
+/* Viewer layout */
+.viewer-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    height: 100%;
+    padding: 8px;
+}
+
+.pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: #fff;
+    border: 1px solid #cdd5dd;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background: #f6f8fa;
+    border-bottom: 1px solid #cdd5dd;
+    flex: 0 0 auto;
+}
+
+.toolbar-field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.stats {
+    margin-left: auto;
+    color: #52606d;
+}
+
+.selected-group {
+    font-weight: 600;
+}
+
+.dxf-title {
+    margin-right: auto;
+    font-weight: 600;
+}
+
+.stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.canvas-host {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+}
+
+#viewer3d {
+    background: #dfe5ec;
+}
+
+.canvas-host canvas {
+    display: block;
+}
+
+.overlay-msg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    text-align: center;
+    color: #52606d;
+    font-size: 15px;
+    pointer-events: none;
+}
+
+.tooltip {
+    position: absolute;
+    z-index: 10;
+    padding: 4px 8px;
+    background: rgba(31, 41, 51, 0.9);
+    color: #fff;
+    border-radius: 3px;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* Drawing list */
+.drawing-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+    border-bottom: 1px solid #cdd5dd;
+    flex: 0 0 auto;
+}
+
+.drawing-item.no-dxf {
+    color: #9aa5b1;
+}
+
+/* Admin pages */
+.admin-page {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 16px;
+}
+
+.admin-card {
+    margin-bottom: 12px;
+    padding: 12px 16px;
+    background: #fff;
+    border: 1px solid #cdd5dd;
+    border-radius: 4px;
+}
+
+    .admin-card h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+    }
+
+.alert {
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border-radius: 4px;
+}
+
+.alert-success {
+    background: #e3f6e8;
+    border: 1px solid #9fd6ae;
+}
+
+.alert-error {
+    background: #fdeaea;
+    border: 1px solid #e4a3a3;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+    .data-table th, .data-table td {
+        padding: 6px 8px;
+        text-align: left;
+        border-bottom: 1px solid #e1e6eb;
+    }
+
+    .data-table form {
+        margin: 0;
+    }

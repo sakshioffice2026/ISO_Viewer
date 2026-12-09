@@ -1,6 +1,4 @@
-﻿
-
-namespace ISO_Viewer.Database.Entities
+﻿namespace ISO_Viewer.Database.Entities
 {
     public class LineGroupDrawing
     {

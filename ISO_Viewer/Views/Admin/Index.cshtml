@@ -1,0 +1,52 @@
+﻿@{
+    ViewData["Title"] = "Admin";
+}
+
+<div class="admin-page">
+    <h1>Admin</h1>
+
+    @if (TempData["Message"] != null)
+    {
+        <div class="alert alert-success">@TempData["Message"]</div>
+    }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-error">@TempData["Error"]</div>
+    }
+
+    <div class="admin-card">
+        <h2>1. Import pipe line summary (Excel)</h2>
+        <form asp-controller="Admin" asp-action="UploadExcel" method="post" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".xlsx" required />
+            <button type="submit">Upload Excel</button>
+        </form>
+    </div>
+
+    <div class="admin-card">
+        <h2>2. Upload 3D model (model.glb)</h2>
+        <form asp-controller="Admin" asp-action="UploadModel" method="post" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".glb" required />
+            <button type="submit">Upload model and sync groups</button>
+        </form>
+    </div>
+
+    <div class="admin-card">
+        <h2>3. Upload isometric drawings (DXF)</h2>
+        <form asp-controller="Admin" asp-action="UploadDxf" method="post" enctype="multipart/form-data">
+            <input type="file" name="files" accept=".dxf" multiple required />
+            <button type="submit">Upload DXF files</button>
+        </form>
+    </div>
+
+    <div class="admin-card">
+        <h2>4. Run matching</h2>
+        <form asp-controller="Admin" asp-action="RunMatching" method="post">
+            <button type="submit">Run matching</button>
+        </form>
+    </div>
+
+    <div class="admin-card">
+        <h2>5. Manual overrides</h2>
+        <a class="button-link" asp-controller="Admin" asp-action="Overrides">Manage overrides</a>
+    </div>
+</div>

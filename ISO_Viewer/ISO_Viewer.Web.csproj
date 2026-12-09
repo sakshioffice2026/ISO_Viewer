@@ -19,4 +19,9 @@
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="8.0.3" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\ISO_Viewer.Business\ISO_Viewer.Business.csproj" />
+    <ProjectReference Include="..\ISO_Viewer.Repository\ISO_Viewer.Repository.csproj" />
+  </ItemGroup>
+
 </Project>
