@@ -43,12 +43,20 @@ namespace ISO_Viewer.Repository.Repositories
         {
             await _context.Drawings.AddAsync(drawing);
             await _context.SaveChangesAsync();
+            _context.Entry(drawing).State = EntityState.Detached;
         }
 
         public async Task UpdateAsync(Drawing drawing)
         {
+            var tracked = _context.ChangeTracker.Entries<Drawing>()
+                .FirstOrDefault(e => e.Entity.Id == drawing.Id && !ReferenceEquals(e.Entity, drawing));
+
+            if (tracked != null)
+                tracked.State = EntityState.Detached;
+
             _context.Drawings.Update(drawing);
             await _context.SaveChangesAsync();
+            _context.Entry(drawing).State = EntityState.Detached;
         }
 
         public async Task<int> CountAsync()

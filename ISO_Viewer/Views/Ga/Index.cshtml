@@ -1,0 +1,226 @@
+@{
+    ViewData["Title"] = "GA Generator";
+}
+
+<div class="admin-page">
+    <h1>GA Generator</h1>
+
+    <div id="gaError" class="alert alert-error" hidden></div>
+
+    <div class="admin-card">
+        <h2>1. Upload and load FBX model</h2>
+        <input type="file" id="fbxFile" accept=".fbx" />
+        <button type="button" id="btnLoad">Upload and load</button>
+        <div class="sub" id="uploadMsg"></div>
+    </div>
+
+    <div class="admin-card">
+        <h2>2. Generate GA drawings</h2>
+        <label for="cuts">Cut elevations in metres (comma separated, optional)</label>
+        <div style="margin-top:6px">
+            <input type="text" id="cuts" placeholder="e.g. 4.5, 9.0, 13.5" style="width:260px" />
+            <button type="button" id="btnGenerate" disabled>Generate</button>
+        </div>
+    </div>
+
+    <div class="admin-card">
+        <h2>Progress</h2>
+        <div>
+            <span class="badge" id="stateBadge">idle</span>
+            <span class="sub" id="statsText"></span>
+        </div>
+        <progress id="prog" max="100" value="0" style="width:100%;margin:8px 0"></progress>
+        <pre id="logBox" style="margin:0;max-height:200px;overflow:auto;font-size:12.5px;color:var(--muted)"></pre>
+    </div>
+
+    <div class="admin-card" id="filesCard" hidden>
+        <h2>Generated files</h2>
+        <table class="data-table">
+            <thead>
+                <tr><th>File</th><th></th></tr>
+            </thead>
+            <tbody id="filesBody"></tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var url = {
+                upload: '@Url.Action("Upload", "Ga")',
+                load: '@Url.Action("Load", "Ga")',
+                generate: '@Url.Action("Generate", "Ga")',
+                status: '@Url.Action("Status", "Ga")',
+                download: '@Url.Action("Download", "Ga")'
+            };
+
+            var el = function (id) { return document.getElementById(id); };
+            var fbxFile = el('fbxFile'), btnLoad = el('btnLoad'), btnGenerate = el('btnGenerate');
+            var cuts = el('cuts'), uploadMsg = el('uploadMsg'), gaError = el('gaError');
+            var stateBadge = el('stateBadge'), statsText = el('statsText'), prog = el('prog'), logBox = el('logBox');
+            var filesCard = el('filesCard'), filesBody = el('filesBody');
+
+            var uploading = false, polling = false, lastFiles = '';
+
+            function showError(msg) {
+                if (msg) { gaError.textContent = msg; gaError.hidden = false; }
+                else { gaError.hidden = true; }
+            }
+
+            function parseCuts() {
+                var out = [];
+                var parts = cuts.value.split(/[,;\s]+/);
+                for (var i = 0; i < parts.length; i++) {
+                    if (parts[i] === '') continue;
+                    var v = parseFloat(parts[i]);
+                    if (isNaN(v)) return null;
+                    out.push(v);
+                }
+                return out;
+            }
+
+            function postJson(u, body) {
+                return fetch(u, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                }).then(function (r) {
+                    return r.json().catch(function () { return {}; }).then(function (j) {
+                        if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+                        return j;
+                    });
+                });
+            }
+
+            function render(s) {
+                var busy = s.state === 'loading' || s.state === 'generating';
+
+                stateBadge.textContent = s.state;
+                stateBadge.className = 'badge' + (s.state === 'done' || s.state === 'loaded' ? ' ok' : (s.state === 'error' ? ' no' : ''));
+
+                var st = s.stats || {};
+                var bits = [];
+                if (st.lines != null) bits.push('Lines: ' + st.lines);
+                if (st.pipeParts != null) bits.push('Pipe parts: ' + st.pipeParts);
+                if (st.supportParts != null) bits.push('Supports: ' + st.supportParts);
+                statsText.textContent = bits.join('   ');
+
+                prog.value = s.progress || 0;
+                logBox.textContent = (s.log || []).join('\n');
+                logBox.scrollTop = logBox.scrollHeight;
+
+                if (s.state === 'error') showError(s.error || 'Error'); else showError('');
+
+                btnLoad.disabled = busy || uploading;
+                btnGenerate.disabled = busy || uploading || !(s.state === 'loaded' || s.state === 'done');
+
+                var files = s.files || [];
+                var key = files.join('|');
+                if (key !== lastFiles) {
+                    lastFiles = key;
+                    filesBody.innerHTML = '';
+                    files.forEach(function (f) {
+                        var tr = document.createElement('tr');
+                        var td1 = document.createElement('td');
+                        td1.textContent = f;
+                        var td2 = document.createElement('td');
+                        var a = document.createElement('a');
+                        a.className = 'button-link';
+                        a.href = url.download + '?file=' + encodeURIComponent(f);
+                        a.textContent = 'Download';
+                        td2.appendChild(a);
+                        tr.appendChild(td1);
+                        tr.appendChild(td2);
+                        filesBody.appendChild(tr);
+                    });
+                    filesCard.hidden = files.length === 0;
+                }
+
+                return busy;
+            }
+
+            function poll() {
+                if (polling) return;
+                polling = true;
+
+                function tick() {
+                    fetch(url.status, { cache: 'no-store' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (s) {
+                            var busy = render(s);
+                            if (busy) { setTimeout(tick, 1000); }
+                            else { polling = false; }
+                        })
+                        .catch(function () { setTimeout(tick, 2000); });
+                }
+
+                tick();
+            }
+
+            btnLoad.addEventListener('click', function () {
+                var file = fbxFile.files && fbxFile.files[0];
+                if (!file) { showError('Choose an .fbx file first.'); return; }
+                if (!/\.fbx$/i.test(file.name)) { showError('Only .fbx files are accepted.'); return; }
+
+                showError('');
+                uploading = true;
+                btnLoad.disabled = true;
+                btnGenerate.disabled = true;
+
+                var fd = new FormData();
+                fd.append('file', file);
+
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', url.upload);
+
+                xhr.upload.onprogress = function (e) {
+                    if (e.lengthComputable)
+                        uploadMsg.textContent = 'Uploading ' + Math.round(e.loaded * 100 / e.total) + '%';
+                };
+
+                xhr.onerror = function () {
+                    uploading = false;
+                    btnLoad.disabled = false;
+                    uploadMsg.textContent = '';
+                    showError('Upload failed.');
+                };
+
+                xhr.onload = function () {
+                    uploading = false;
+                    var j = {};
+                    try { j = JSON.parse(xhr.responseText); } catch (e) { }
+
+                    if (xhr.status < 200 || xhr.status >= 300) {
+                        btnLoad.disabled = false;
+                        uploadMsg.textContent = '';
+                        showError(j.error || ('Upload failed (HTTP ' + xhr.status + ')'));
+                        return;
+                    }
+
+                    uploadMsg.textContent = 'Uploaded: ' + j.fileName;
+
+                    postJson(url.load, { fileName: j.fileName })
+                        .then(function () { poll(); })
+                        .catch(function (err) { btnLoad.disabled = false; showError(err.message); });
+                };
+
+                xhr.send(fd);
+            });
+
+            btnGenerate.addEventListener('click', function () {
+                var list = parseCuts();
+                if (list === null) { showError('Cut elevations must be numbers separated by commas.'); return; }
+
+                showError('');
+                btnGenerate.disabled = true;
+
+                postJson(url.generate, { cuts: list })
+                    .then(function () { poll(); })
+                    .catch(function (err) { btnGenerate.disabled = false; showError(err.message); });
+            });
+
+            poll();
+        })();
+    </script>
+}

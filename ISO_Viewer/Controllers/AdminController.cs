@@ -89,6 +89,7 @@ namespace ISO_Viewer.Controllers
 
             var done = 0;
             var failed = new List<string>();
+            string? firstError = null;
 
             foreach (var file in files)
             {
@@ -110,15 +111,16 @@ namespace ISO_Viewer.Controllers
                     await _drawingService.RegisterDxfAsync("dxf/" + fileName, physicalPath);
                     done++;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    firstError ??= ex.GetType().Name + ": " + (ex.InnerException?.Message ?? ex.Message);
                     failed.Add(fileName);
                 }
             }
 
             TempData["Message"] = $"Registered {done} DXF file(s).";
             if (failed.Count > 0)
-                TempData["Error"] = "Failed: " + string.Join(", ", failed);
+                TempData["Error"] = $"Failed {failed.Count} file(s). Reason: {firstError}. First files: " + string.Join(", ", failed.Take(3));
 
             return RedirectToAction(nameof(Index));
         }
