@@ -1,4 +1,5 @@
 using ISO_Viewer.Business.Contracts;
+using ISO_Viewer.Business.GA;
 using ISO_Viewer.Business.Services;
 using ISO_Viewer.Database.Context;
 using ISO_Viewer.Repository.Contracts;
@@ -26,7 +27,7 @@ builder.Services.AddScoped<ILookupService, LookupService>();
 builder.Services.AddScoped<IDrawingService, DrawingService>();
 builder.Services.AddScoped<IExcelReader, ExcelImportService>();
 builder.Services.AddScoped<IModelReader, GlbModelReader>();
-
+builder.Services.AddSingleton<IGaService, GaService>();
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
