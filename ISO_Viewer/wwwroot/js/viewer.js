@@ -1,4 +1,5 @@
-﻿import * as THREE from 'three';
+﻿
+import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
@@ -16,6 +17,7 @@ const btnFitAll = document.getElementById('btnFitAll');
 const btnZoomSel = document.getElementById('btnZoomSel');
 const btnDim = document.getElementById('btnDim');
 const btnUpAxis = document.getElementById('btnUpAxis');
+const btnMoveModel = document.getElementById('btnMoveModel');
 const tabs = document.querySelectorAll('.tab');
 
 let modelUrls = [];
@@ -70,10 +72,113 @@ const dimMaterial = new THREE.MeshStandardMaterial({
 
 let modelRoot = null;
 const meshes = [];
-const groups = new Map(); // group name -> top-level objects
+const groups = new Map();
 let selectedName = null;
 let dimOthers = false;
 let upAxis = 'Y';
+
+// ---------- model move mode ----------
+let moveModelEnabled = false;
+let modelDragging = false;
+let dragPlane = new THREE.Plane();
+let dragOffset = new THREE.Vector3();
+const dragIntersection = new THREE.Vector3();
+const dragPointer = new THREE.Vector2();
+const dragRaycaster = new THREE.Raycaster();
+
+function setMoveMode(enabled) {
+    moveModelEnabled = enabled;
+
+    if (btnMoveModel) {
+        btnMoveModel.textContent = enabled ? 'Move model: On' : 'Move model: Off';
+        btnMoveModel.classList.toggle('active', enabled);
+        btnMoveModel.setAttribute('aria-pressed', String(enabled));
+    }
+
+    if (!enabled) {
+        stopModelDrag();
+    }
+
+    renderer.domElement.style.cursor = enabled ? 'grab' : 'default';
+    tooltip.hidden = true;
+}
+
+function getPointerRay(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+
+    dragPointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+    );
+
+    dragRaycaster.setFromCamera(dragPointer, camera);
+    return dragRaycaster;
+}
+
+function startModelDrag(event) {
+    if (!moveModelEnabled || !modelRoot || event.button !== 0) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    modelRoot.updateMatrixWorld(true);
+
+    const box = new THREE.Box3().setFromObject(modelRoot);
+    const center = box.isEmpty()
+        ? modelRoot.getWorldPosition(new THREE.Vector3())
+        : box.getCenter(new THREE.Vector3());
+
+    const cameraDirection = new THREE.Vector3();
+    camera.getWorldDirection(cameraDirection);
+
+    // A camera-facing plane through the model center.
+    dragPlane.setFromNormalAndCoplanarPoint(cameraDirection, center);
+
+    const raycasterForPointer = getPointerRay(event);
+    if (!raycasterForPointer.ray.intersectPlane(dragPlane, dragIntersection)) return;
+
+    dragOffset.copy(modelRoot.position).sub(dragIntersection);
+
+    modelDragging = true;
+    controls.enabled = false;
+    renderer.domElement.style.cursor = 'grabbing';
+    tooltip.hidden = true;
+
+    renderer.domElement.setPointerCapture(event.pointerId);
+}
+
+function moveModelDrag(event) {
+    if (!moveModelEnabled || !modelDragging || !modelRoot) return;
+
+    event.preventDefault();
+
+    const raycasterForPointer = getPointerRay(event);
+    if (!raycasterForPointer.ray.intersectPlane(dragPlane, dragIntersection)) return;
+
+    modelRoot.position.copy(dragIntersection).add(dragOffset);
+    modelRoot.updateMatrixWorld(true);
+    requestRender();
+}
+
+function stopModelDrag(event) {
+    if (!modelDragging) return;
+
+    modelDragging = false;
+    controls.enabled = true;
+
+    if (event && renderer.domElement.hasPointerCapture(event.pointerId)) {
+        renderer.domElement.releasePointerCapture(event.pointerId);
+    }
+
+    renderer.domElement.style.cursor = moveModelEnabled ? 'grab' : 'default';
+    requestRender();
+}
+
+if (btnMoveModel) {
+    btnMoveModel.addEventListener('click', () => {
+        setMoveMode(!moveModelEnabled);
+    });
+}
 
 // ---------- render on demand ----------
 let renderPending = false;
@@ -258,10 +363,21 @@ let hoverEvent = null;
 let hoverScheduled = false;
 
 renderer.domElement.addEventListener('pointermove', (e) => {
+    if (moveModelEnabled) {
+        if (modelDragging) {
+            moveModelDrag(e);
+        } else {
+            renderer.domElement.style.cursor = 'grab';
+        }
+        tooltip.hidden = true;
+        return;
+    }
+
     if (e.buttons !== 0) {
         tooltip.hidden = true;
         return;
     }
+
     hoverEvent = e;
     if (hoverScheduled) return;
     hoverScheduled = true;
@@ -272,7 +388,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 });
 
 renderer.domElement.addEventListener('pointerleave', () => {
-    tooltip.hidden = true;
+    if (!modelDragging) tooltip.hidden = true;
 });
 
 function updateHover(e) {
@@ -296,10 +412,20 @@ function updateHover(e) {
 let downPoint = null;
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (moveModelEnabled) {
+        startModelDrag(e);
+        return;
+    }
+
     downPoint = { x: e.clientX, y: e.clientY };
 });
 
 renderer.domElement.addEventListener('pointerup', (e) => {
+    if (moveModelEnabled) {
+        stopModelDrag(e);
+        return;
+    }
+
     if (!downPoint || e.button !== 0) return;
     const moved = Math.hypot(e.clientX - downPoint.x, e.clientY - downPoint.y);
     downPoint = null;
@@ -315,14 +441,26 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     }
 });
 
+renderer.domElement.addEventListener('pointercancel', (e) => {
+    stopModelDrag(e);
+});
+
+renderer.domElement.addEventListener('lostpointercapture', () => {
+    if (modelDragging) {
+        modelDragging = false;
+        controls.enabled = true;
+        renderer.domElement.style.cursor = moveModelEnabled ? 'grab' : 'default';
+    }
+});
+
 // ---------- right pane state ----------
 let activeTab = 'sel';
-let currentGroup = null;      // LineGroupDto of the selected pipe
-let currentDwg = null;        // dwg number of the drawing being shown
-let allDrawings = null;       // null = not loaded yet
+let currentGroup = null;
+let currentDwg = null;
+let allDrawings = null;
 let allDrawingsLoading = false;
 let groupFilter = '';
-const groupCounts = new Map(); // group name -> drawing count
+const groupCounts = new Map();
 let lookupToken = 0;
 
 function setStatus(text) {
@@ -330,7 +468,7 @@ function setStatus(text) {
 }
 
 function esc(value) {
-    return String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    return String(value ?? '').replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' })[c]);
 }
 
 // ---------- right pane rendering ----------

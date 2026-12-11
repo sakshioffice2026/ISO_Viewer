@@ -1,3 +1,4 @@
+
 @model ViewerViewModel
 @{
     ViewData["Title"] = "Viewer";
@@ -17,6 +18,7 @@
                 <button type="button" id="btnZoomSel">Zoom to selection</button>
                 <button type="button" id="btnDim">Dim others</button>
                 <button type="button" id="btnUpAxis" title="If the model looks lying on its side, switch the up axis">Up axis: Y</button>
+                <button type="button" id="btnMoveModel" aria-pressed="false" title="Drag the model to reposition it">Move model: Off</button>
             </div>
 
             <div id="loadingMsg" class="overlay-msg">Loading model...</div>
